@@ -1,0 +1,442 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Connection probe document used solely for offline detection
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // --- Reusable Hardened Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedEmail() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedEmail() && (
+        request.auth.token.email == 'hellohell15959@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidCity(city) {
+      return city in ['Hyderabad', 'Bengaluru', 'Chennai', 'Mumbai', 'Delhi'];
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserPublic(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'preferredCity', 'verificationStatus', 'phoneVerified', 'licenceVerified', 'vehicleVerified', 'insuranceVerified', 'ratingAvg', 'ratingCount', 'completedJourneys', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'preferredCity', 'photoUrl', 'rolePreference', 'verificationStatus', 'phoneVerified', 'licenceVerified', 'vehicleVerified', 'insuranceVerified', 'ratingAvg', 'ratingCount', 'completedJourneys', 'createdAt', 'updatedAt']) &&
+        data.uid == userId &&
+        isValidId(data.uid) &&
+        data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 80 &&
+        isValidCity(data.preferredCity) &&
+        (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+        (!('rolePreference' in data) || data.rolePreference in ['RIDER', 'PASSENGER', 'BOTH']) &&
+        data.verificationStatus in ['UNVERIFIED', 'PENDING', 'VERIFIED', 'SUSPENDED'] &&
+        data.phoneVerified is bool &&
+        data.licenceVerified is bool &&
+        data.vehicleVerified is bool &&
+        data.insuranceVerified is bool &&
+        data.ratingAvg is number && data.ratingAvg >= 0 && data.ratingAvg <= 5 &&
+        data.ratingCount is number && data.ratingCount >= 0 &&
+        data.completedJourneys is number && data.completedJourneys >= 0 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivate(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'mobileNumber', 'emergencyContactName', 'emergencyContactPhone', 'updatedAt']) &&
+        data.uid == userId &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        (!('mobileNumber' in data) || (data.mobileNumber is string && data.mobileNumber.size() <= 20)) &&
+        (!('emergencyContactName' in data) || (data.emergencyContactName is string && data.emergencyContactName.size() <= 80)) &&
+        (!('emergencyContactPhone' in data) || (data.emergencyContactPhone is string && data.emergencyContactPhone.size() <= 20)) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidVehicle(data) {
+      return data.keys().hasAll(['ownerId', 'vehicleType', 'makeModel', 'registrationMasked', 'mileageKmPerLitre', 'seatCapacity', 'verified', 'createdAt']) &&
+        data.keys().hasOnly(['ownerId', 'vehicleType', 'makeModel', 'registrationMasked', 'mileageKmPerLitre', 'seatCapacity', 'verified', 'createdAt']) &&
+        isValidId(data.ownerId) &&
+        data.vehicleType in ['TWO_WHEELER', 'CAR'] &&
+        data.makeModel is string && data.makeModel.size() >= 2 && data.makeModel.size() <= 80 &&
+        data.registrationMasked is string && data.registrationMasked.size() >= 4 && data.registrationMasked.size() <= 20 &&
+        data.mileageKmPerLitre is number && data.mileageKmPerLitre >= 5 && data.mileageKmPerLitre <= 120 &&
+        data.seatCapacity is number && data.seatCapacity >= 1 && data.seatCapacity <= 6 &&
+        data.verified is bool &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidJourney(data) {
+      return data.keys().hasAll(['riderId', 'riderName', 'riderVerified', 'city', 'originName', 'destinationName', 'originLat', 'originLng', 'destinationLat', 'destinationLng', 'vehicleType', 'vehicleLabel', 'vehicleMileageKmPerLitre', 'departureDate', 'departureTime', 'totalDistanceKm', 'petrolPricePerLitre', 'estimatedTotalFuelInr', 'totalSeats', 'availableSeats', 'status', 'isDemo', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['riderId', 'riderName', 'riderPhotoUrl', 'riderVerified', 'vehicleId', 'city', 'originName', 'destinationName', 'originLat', 'originLng', 'destinationLat', 'destinationLng', 'encodedPolyline', 'vehicleType', 'vehicleLabel', 'vehicleMileageKmPerLitre', 'departureDate', 'departureTime', 'totalDistanceKm', 'petrolPricePerLitre', 'estimatedTotalFuelInr', 'totalSeats', 'availableSeats', 'status', 'isDemo', 'createdAt', 'updatedAt']) &&
+        isValidId(data.riderId) &&
+        data.riderName is string && data.riderName.size() >= 2 && data.riderName.size() <= 80 &&
+        (!('riderPhotoUrl' in data) || (data.riderPhotoUrl is string && data.riderPhotoUrl.size() <= 500)) &&
+        (!('vehicleId' in data) || isValidId(data.vehicleId)) &&
+        (!('encodedPolyline' in data) || (data.encodedPolyline is string && data.encodedPolyline.size() <= 8000)) &&
+        data.riderVerified is bool &&
+        isValidCity(data.city) &&
+        data.originName is string && data.originName.size() >= 2 && data.originName.size() <= 160 &&
+        data.destinationName is string && data.destinationName.size() >= 2 && data.destinationName.size() <= 160 &&
+        data.originLat is number && data.originLng is number &&
+        data.destinationLat is number && data.destinationLng is number &&
+        data.vehicleType in ['TWO_WHEELER', 'CAR'] &&
+        data.vehicleLabel is string && data.vehicleLabel.size() >= 2 && data.vehicleLabel.size() <= 80 &&
+        data.vehicleMileageKmPerLitre is number && data.vehicleMileageKmPerLitre >= 5 && data.vehicleMileageKmPerLitre <= 120 &&
+        data.departureDate is string && data.departureDate.size() >= 8 && data.departureDate.size() <= 20 &&
+        data.departureTime is string && data.departureTime.size() >= 4 && data.departureTime.size() <= 10 &&
+        data.totalDistanceKm is number && data.totalDistanceKm > 0 && data.totalDistanceKm <= 500 &&
+        data.petrolPricePerLitre is number && data.petrolPricePerLitre >= 50 && data.petrolPricePerLitre <= 200 &&
+        data.estimatedTotalFuelInr is number && data.estimatedTotalFuelInr >= 0 &&
+        data.totalSeats is number && data.totalSeats >= 1 && data.totalSeats <= 6 &&
+        data.availableSeats is number && data.availableSeats >= 0 && data.availableSeats <= data.totalSeats &&
+        data.status in ['DRAFT', 'PUBLISHED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'] &&
+        data.isDemo is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRideRequest(data) {
+      return data.keys().hasAll(['journeyId', 'riderId', 'passengerId', 'passengerName', 'pickupName', 'dropoffName', 'pickupLat', 'pickupLng', 'dropoffLat', 'dropoffLng', 'overlapPercentage', 'detourKm', 'sharedDistanceKm', 'estimatedContributionInr', 'seatsRequested', 'status', 'isDemo', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['journeyId', 'riderId', 'passengerId', 'passengerName', 'passengerPhotoUrl', 'pickupName', 'dropoffName', 'pickupLat', 'pickupLng', 'dropoffLat', 'dropoffLng', 'overlapPercentage', 'detourKm', 'sharedDistanceKm', 'estimatedContributionInr', 'seatsRequested', 'message', 'status', 'isDemo', 'createdAt', 'updatedAt']) &&
+        isValidId(data.journeyId) &&
+        isValidId(data.riderId) &&
+        isValidId(data.passengerId) &&
+        data.passengerId != data.riderId &&
+        data.passengerName is string && data.passengerName.size() >= 2 && data.passengerName.size() <= 80 &&
+        (!('passengerPhotoUrl' in data) || (data.passengerPhotoUrl is string && data.passengerPhotoUrl.size() <= 500)) &&
+        data.pickupName is string && data.pickupName.size() >= 2 && data.pickupName.size() <= 160 &&
+        data.dropoffName is string && data.dropoffName.size() >= 2 && data.dropoffName.size() <= 160 &&
+        data.pickupLat is number && data.pickupLng is number &&
+        data.dropoffLat is number && data.dropoffLng is number &&
+        data.overlapPercentage is number && data.overlapPercentage >= 0 && data.overlapPercentage <= 100 &&
+        data.detourKm is number && data.detourKm >= 0 && data.detourKm <= 100 &&
+        data.sharedDistanceKm is number && data.sharedDistanceKm > 0 && data.sharedDistanceKm <= 500 &&
+        data.estimatedContributionInr is number && data.estimatedContributionInr >= 0 &&
+        data.seatsRequested is number && data.seatsRequested == 1 &&
+        (!('message' in data) || (data.message is string && data.message.size() <= 300)) &&
+        data.status in ['REQUESTED', 'ACCEPTED', 'REJECTED', 'CANCELLED', 'COMPLETED'] &&
+        data.isDemo is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['userId', 'actorId', 'type', 'title', 'body', 'read', 'createdAt']) &&
+        data.keys().hasOnly(['userId', 'actorId', 'type', 'title', 'body', 'relatedJourneyId', 'relatedRequestId', 'read', 'createdAt']) &&
+        isValidId(data.userId) &&
+        isValidId(data.actorId) &&
+        data.type in ['NEW_REQUEST', 'REQUEST_ACCEPTED', 'REQUEST_REJECTED', 'JOURNEY_CANCELLED', 'JOURNEY_UPDATED', 'VERIFICATION_UPDATE'] &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
+        data.body is string && data.body.size() >= 2 && data.body.size() <= 400 &&
+        (!('relatedJourneyId' in data) || isValidId(data.relatedJourneyId)) &&
+        (!('relatedRequestId' in data) || isValidId(data.relatedRequestId)) &&
+        data.read is bool &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidReview(data) {
+      return data.keys().hasAll(['journeyId', 'reviewerId', 'reviewerName', 'targetUserId', 'rating', 'role', 'createdAt']) &&
+        data.keys().hasOnly(['journeyId', 'reviewerId', 'reviewerName', 'targetUserId', 'rating', 'comment', 'role', 'createdAt']) &&
+        isValidId(data.journeyId) &&
+        isValidId(data.reviewerId) &&
+        isValidId(data.targetUserId) &&
+        data.reviewerId != data.targetUserId &&
+        data.reviewerName is string && data.reviewerName.size() >= 2 && data.reviewerName.size() <= 80 &&
+        data.rating is number && data.rating >= 1 && data.rating <= 5 &&
+        (!('comment' in data) || (data.comment is string && data.comment.size() <= 500)) &&
+        data.role in ['RIDER', 'PASSENGER'] &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidReport(data) {
+      return data.keys().hasAll(['reporterId', 'category', 'description', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['reporterId', 'targetUserId', 'targetJourneyId', 'category', 'description', 'status', 'adminNotes', 'createdAt', 'updatedAt']) &&
+        isValidId(data.reporterId) &&
+        (!('targetUserId' in data) || isValidId(data.targetUserId)) &&
+        (!('targetJourneyId' in data) || isValidId(data.targetJourneyId)) &&
+        data.category in ['SAFETY', 'COMMERCIAL_SOLICITATION', 'NO_SHOW', 'HARASSMENT', 'OTHER'] &&
+        data.description is string && data.description.size() >= 10 && data.description.size() <= 800 &&
+        data.status in ['OPEN', 'UNDER_REVIEW', 'RESOLVED', 'DISMISSED'] &&
+        (!('adminNotes' in data) || (data.adminNotes is string && data.adminNotes.size() <= 500)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidVerificationRecord(data) {
+      return data.keys().hasAll(['userId', 'userName', 'documentType', 'maskedReference', 'status', 'submittedAt', 'updatedAt']) &&
+        data.keys().hasOnly(['userId', 'userName', 'documentType', 'maskedReference', 'status', 'reviewerNotes', 'submittedAt', 'updatedAt']) &&
+        isValidId(data.userId) &&
+        data.userName is string && data.userName.size() >= 2 && data.userName.size() <= 80 &&
+        data.documentType in ['DRIVING_LICENCE', 'VEHICLE_RC', 'INSURANCE', 'PHONE'] &&
+        data.maskedReference is string && data.maskedReference.size() >= 4 && data.maskedReference.size() <= 40 &&
+        data.status in ['PENDING', 'APPROVED', 'REJECTED'] &&
+        (!('reviewerNotes' in data) || (data.reviewerNotes is string && data.reviewerNotes.size() <= 300)) &&
+        data.submittedAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // 1. Public User Summaries (NO PII)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if isAdmin();
+      allow create: if isSignedIn() && isValidId(userId) &&
+        request.auth.uid == userId &&
+        isValidUserPublic(incoming(), userId) &&
+        incoming().verificationStatus == 'UNVERIFIED' &&
+        incoming().phoneVerified == false &&
+        incoming().licenceVerified == false &&
+        incoming().vehicleVerified == false &&
+        incoming().insuranceVerified == false &&
+        incoming().ratingAvg == 0 &&
+        incoming().ratingCount == 0 &&
+        incoming().completedJourneys == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isSignedIn() && isValidId(userId) &&
+        isValidUserPublic(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            request.auth.uid == userId &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'preferredCity', 'photoUrl', 'rolePreference', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+
+      // Isolated PII Subcollection
+      match /private/{docId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(docId) && (request.auth.uid == userId || isAdmin());
+        allow list: if false;
+        allow create: if isSignedIn() && isValidId(userId) && isValidId(docId) &&
+          request.auth.uid == userId &&
+          isValidUserPrivate(incoming(), userId) &&
+          incoming().updatedAt == request.time;
+        allow update: if isSignedIn() && isValidId(userId) && isValidId(docId) &&
+          isValidUserPrivate(incoming(), userId) &&
+          incoming().uid == existing().uid &&
+          incoming().updatedAt == request.time &&
+          (request.auth.uid == userId || isAdmin()) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['email', 'mobileNumber', 'emergencyContactName', 'emergencyContactPhone', 'updatedAt']);
+        allow delete: if false;
+      }
+    }
+
+    // 2. Vehicles
+    match /vehicles/{vehicleId} {
+      allow get: if isSignedIn() && isValidId(vehicleId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && isValidId(vehicleId) &&
+        isValidVehicle(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().verified == false &&
+        incoming().createdAt == request.time;
+      allow update: if isSignedIn() && isValidId(vehicleId) &&
+        isValidVehicle(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt && (
+          isAdmin() || (
+            existing().ownerId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['makeModel', 'mileageKmPerLitre', 'seatCapacity'])
+          )
+        );
+      allow delete: if isSignedIn() && isValidId(vehicleId) && existing().ownerId == request.auth.uid;
+    }
+
+    // 3. Journeys
+    match /journeys/{journeyId} {
+      allow get: if isValidId(journeyId) && (existing().status in ['PUBLISHED', 'IN_PROGRESS'] || (isSignedIn() && (existing().riderId == request.auth.uid || isAdmin())));
+      allow list: if existing().status in ['PUBLISHED', 'IN_PROGRESS'] || (isSignedIn() && (existing().riderId == request.auth.uid || isAdmin()));
+      allow create: if isSignedIn() && isValidId(journeyId) &&
+        isValidJourney(incoming()) &&
+        incoming().riderId == request.auth.uid &&
+        incoming().availableSeats == incoming().totalSeats &&
+        incoming().status in ['DRAFT', 'PUBLISHED'] &&
+        (incoming().isDemo == true || isVerifiedEmail()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isSignedIn() && isValidId(journeyId) &&
+        isValidJourney(incoming()) &&
+        incoming().riderId == existing().riderId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        !(existing().status in ['COMPLETED', 'CANCELLED']) && (
+          isAdmin() || (
+            existing().riderId == request.auth.uid && (
+              // Action: Publish / Start / Complete / Cancel
+              (incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+              // Action: Transactional Seat Reservation
+              (incoming().diff(existing()).affectedKeys().hasOnly(['availableSeats', 'updatedAt']) &&
+               incoming().availableSeats >= 0 &&
+               incoming().availableSeats <= existing().totalSeats)
+            )
+          )
+        );
+      allow delete: if isAdmin();
+    }
+
+    // 4. Ride Requests
+    match /rideRequests/{requestId} {
+      allow get: if isSignedIn() && isValidId(requestId) && (existing().passengerId == request.auth.uid || existing().riderId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().passengerId == request.auth.uid || existing().riderId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && isValidId(requestId) &&
+        isValidRideRequest(incoming()) &&
+        incoming().passengerId == request.auth.uid &&
+        incoming().status == 'REQUESTED' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/journeys/$(incoming().journeyId)) &&
+        get(/databases/$(database)/documents/journeys/$(incoming().journeyId)).data.status == 'PUBLISHED' &&
+        get(/databases/$(database)/documents/journeys/$(incoming().journeyId)).data.riderId == incoming().riderId &&
+        get(/databases/$(database)/documents/journeys/$(incoming().journeyId)).data.availableSeats >= 1;
+      allow update: if isSignedIn() && isValidId(requestId) &&
+        isValidRideRequest(incoming()) &&
+        incoming().journeyId == existing().journeyId &&
+        incoming().riderId == existing().riderId &&
+        incoming().passengerId == existing().passengerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        !(existing().status in ['REJECTED', 'CANCELLED', 'COMPLETED']) && (
+          isAdmin() ||
+          // Passenger cancels pending request
+          (existing().passengerId == request.auth.uid &&
+           existing().status == 'REQUESTED' &&
+           incoming().status == 'CANCELLED' &&
+           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+          // Rider accepts request atomically with seat decrement
+          (existing().riderId == request.auth.uid &&
+           existing().status == 'REQUESTED' &&
+           incoming().status == 'ACCEPTED' &&
+           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+           get(/databases/$(database)/documents/journeys/$(existing().journeyId)).data.availableSeats >= 1 &&
+           getAfter(/databases/$(database)/documents/journeys/$(existing().journeyId)).data.availableSeats ==
+             get(/databases/$(database)/documents/journeys/$(existing().journeyId)).data.availableSeats - 1) ||
+          // Rider rejects request
+          (existing().riderId == request.auth.uid &&
+           existing().status == 'REQUESTED' &&
+           incoming().status == 'REJECTED' &&
+           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+          // Rider completes accepted request
+          (existing().riderId == request.auth.uid &&
+           existing().status == 'ACCEPTED' &&
+           incoming().status == 'COMPLETED' &&
+           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+        );
+      allow delete: if isAdmin();
+    }
+
+    // 5. Notifications
+    match /notifications/{notificationId} {
+      allow get: if isSignedIn() && isValidId(notificationId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && isValidId(notificationId) &&
+        isValidNotification(incoming()) &&
+        incoming().actorId == request.auth.uid &&
+        incoming().read == false &&
+        incoming().createdAt == request.time &&
+        (isAdmin() || incoming().type in ['NEW_REQUEST', 'REQUEST_ACCEPTED', 'REQUEST_REJECTED', 'JOURNEY_CANCELLED', 'JOURNEY_UPDATED']);
+      allow update: if isSignedIn() && isValidId(notificationId) &&
+        isValidNotification(incoming()) &&
+        existing().userId == request.auth.uid &&
+        incoming().userId == existing().userId &&
+        incoming().actorId == existing().actorId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+      allow delete: if isSignedIn() && isValidId(notificationId) && existing().userId == request.auth.uid;
+    }
+
+    // 6. Reviews
+    match /reviews/{reviewId} {
+      allow get: if isSignedIn() && isValidId(reviewId);
+      allow list: if isSignedIn() && (existing().targetUserId == request.auth.uid || existing().reviewerId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && isValidId(reviewId) &&
+        isValidReview(incoming()) &&
+        incoming().reviewerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        exists(/databases/$(database)/documents/journeys/$(incoming().journeyId));
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
+    // 7. Reports & Safety Incidents
+    match /reports/{reportId} {
+      allow get: if isSignedIn() && isValidId(reportId) && (existing().reporterId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().reporterId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && isValidId(reportId) &&
+        isValidReport(incoming()) &&
+        incoming().reporterId == request.auth.uid &&
+        incoming().status == 'OPEN' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(reportId) &&
+        isValidReport(incoming()) &&
+        incoming().reporterId == existing().reporterId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNotes', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // 8. Verification Records
+    match /verificationRecords/{recordId} {
+      allow get: if isSignedIn() && isValidId(recordId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && isValidId(recordId) &&
+        isValidVerificationRecord(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().status == 'PENDING' &&
+        incoming().submittedAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(recordId) &&
+        isValidVerificationRecord(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().submittedAt == existing().submittedAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reviewerNotes', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // 9. Admin Lookup
+    match /admins/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      allow write: if isAdmin();
+    }
+
+    // 10. Global App Settings
+    match /appSettings/{settingId} {
+      allow get: if isValidId(settingId);
+      allow list: if false;
+      allow write: if isAdmin() && isValidId(settingId);
+    }
+  }
+}

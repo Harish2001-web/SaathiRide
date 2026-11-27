@@ -1,0 +1,234 @@
+{
+  "entities": {
+    "UserPublic": {
+      "title": "UserPublic",
+      "description": "Publicly discoverable rider/passenger profile summary without PII.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "preferredCity": { "type": "string", "enum": ["Hyderabad", "Bengaluru", "Chennai", "Mumbai", "Delhi"] },
+        "photoUrl": { "type": "string", "maxLength": 500 },
+        "rolePreference": { "type": "string", "enum": ["RIDER", "PASSENGER", "BOTH"] },
+        "verificationStatus": { "type": "string", "enum": ["UNVERIFIED", "PENDING", "VERIFIED", "SUSPENDED"] },
+        "phoneVerified": { "type": "boolean" },
+        "licenceVerified": { "type": "boolean" },
+        "vehicleVerified": { "type": "boolean" },
+        "insuranceVerified": { "type": "boolean" },
+        "ratingAvg": { "type": "number" },
+        "ratingCount": { "type": "number" },
+        "completedJourneys": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "preferredCity", "verificationStatus", "createdAt"]
+    },
+    "UserPrivate": {
+      "title": "UserPrivate",
+      "description": "Isolated PII document accessible only by the owner or an admin.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 160 },
+        "mobileNumber": { "type": "string", "maxLength": 20 },
+        "emergencyContactName": { "type": "string", "maxLength": 80 },
+        "emergencyContactPhone": { "type": "string", "maxLength": 20 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email"]
+    },
+    "Vehicle": {
+      "title": "Vehicle",
+      "description": "Registered commuter vehicle with mileage for fuel-cost calculations.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "vehicleType": { "type": "string", "enum": ["TWO_WHEELER", "CAR"] },
+        "makeModel": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "registrationMasked": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "mileageKmPerLitre": { "type": "number" },
+        "seatCapacity": { "type": "number" },
+        "verified": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "vehicleType", "makeModel", "mileageKmPerLitre", "seatCapacity"]
+    },
+    "Journey": {
+      "title": "Journey",
+      "description": "Pre-existing commuter journey published for peer-to-peer fuel cost sharing.",
+      "type": "object",
+      "properties": {
+        "riderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "riderName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "city": { "type": "string", "enum": ["Hyderabad", "Bengaluru", "Chennai", "Mumbai", "Delhi"] },
+        "originName": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "destinationName": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "vehicleType": { "type": "string", "enum": ["TWO_WHEELER", "CAR"] },
+        "vehicleLabel": { "type": "string", "maxLength": 80 },
+        "vehicleMileageKmPerLitre": { "type": "number" },
+        "departureDate": { "type": "string", "maxLength": 20 },
+        "departureTime": { "type": "string", "maxLength": 10 },
+        "totalDistanceKm": { "type": "number" },
+        "petrolPricePerLitre": { "type": "number" },
+        "estimatedTotalFuelInr": { "type": "number" },
+        "totalSeats": { "type": "number" },
+        "availableSeats": { "type": "number" },
+        "status": { "type": "string", "enum": ["DRAFT", "PUBLISHED", "IN_PROGRESS", "COMPLETED", "CANCELLED"] },
+        "isDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["riderId", "city", "originName", "destinationName", "departureDate", "departureTime", "availableSeats", "status", "isDemo"]
+    },
+    "RideRequest": {
+      "title": "RideRequest",
+      "description": "Passenger request to join an existing journey and share fuel expenses.",
+      "type": "object",
+      "properties": {
+        "journeyId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "riderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "passengerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "passengerName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "pickupName": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "dropoffName": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "overlapPercentage": { "type": "number" },
+        "detourKm": { "type": "number" },
+        "sharedDistanceKm": { "type": "number" },
+        "estimatedContributionInr": { "type": "number" },
+        "seatsRequested": { "type": "number" },
+        "status": { "type": "string", "enum": ["REQUESTED", "ACCEPTED", "REJECTED", "CANCELLED", "COMPLETED"] },
+        "isDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["journeyId", "riderId", "passengerId", "pickupName", "dropoffName", "estimatedContributionInr", "status"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "User alerts for requests, acceptances, rejections, and cancellations.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["NEW_REQUEST", "REQUEST_ACCEPTED", "REQUEST_REJECTED", "JOURNEY_CANCELLED", "JOURNEY_UPDATED", "VERIFICATION_UPDATE"] },
+        "title": { "type": "string", "maxLength": 120 },
+        "body": { "type": "string", "maxLength": 400 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "type", "title", "body", "read"]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "Post-journey rating and feedback between rider and passenger.",
+      "type": "object",
+      "properties": {
+        "journeyId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reviewerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "targetUserId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "rating": { "type": "number" },
+        "comment": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["journeyId", "reviewerId", "targetUserId", "rating"]
+    },
+    "Report": {
+      "title": "Report",
+      "description": "Safety complaint, fraud report, or incident ticket.",
+      "type": "object",
+      "properties": {
+        "reporterId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "targetUserId": { "type": "string", "maxLength": 128 },
+        "targetJourneyId": { "type": "string", "maxLength": 128 },
+        "category": { "type": "string", "enum": ["SAFETY", "COMMERCIAL_SOLICITATION", "NO_SHOW", "HARASSMENT", "OTHER"] },
+        "description": { "type": "string", "minLength": 10, "maxLength": 800 },
+        "status": { "type": "string", "enum": ["OPEN", "UNDER_REVIEW", "RESOLVED", "DISMISSED"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterId", "category", "description", "status"]
+    },
+    "VerificationRecord": {
+      "title": "VerificationRecord",
+      "description": "Document verification metadata (masked references only, never raw ID files).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userName": { "type": "string", "maxLength": 80 },
+        "documentType": { "type": "string", "enum": ["DRIVING_LICENCE", "VEHICLE_RC", "INSURANCE", "PHONE"] },
+        "maskedReference": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED"] },
+        "reviewerNotes": { "type": "string", "maxLength": 300 },
+        "submittedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "documentType", "maskedReference", "status"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized platform administrator lookup record.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 160 },
+        "active": { "type": "boolean" }
+      },
+      "required": ["uid", "active"]
+    },
+    "AppSettings": {
+      "title": "AppSettings",
+      "description": "Platform compliance controls and fuel pricing configuration.",
+      "type": "object",
+      "properties": {
+        "demoModeEnabled": { "type": "boolean" },
+        "liveRidesGloballyEnabled": { "type": "boolean" },
+        "maxDetourKm": { "type": "number" },
+        "minOverlapPercent": { "type": "number" }
+      },
+      "required": ["demoModeEnabled", "liveRidesGloballyEnabled"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserPublic" },
+      "description": "Publicly visible rider/passenger profile cards without PII."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivate" },
+      "description": "Private PII (email, mobile, emergency contact) isolated to owner and admin."
+    },
+    "/vehicles/{vehicleId}": {
+      "schema": { "$ref": "#/entities/Vehicle" },
+      "description": "User vehicles and verified mileage specs."
+    },
+    "/journeys/{journeyId}": {
+      "schema": { "$ref": "#/entities/Journey" },
+      "description": "Published peer-to-peer commuter journeys."
+    },
+    "/rideRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/RideRequest" },
+      "description": "Passenger join requests linked to journeys."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "Per-user notifications."
+    },
+    "/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/Review" },
+      "description": "Completed journey reviews and ratings."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/Report" },
+      "description": "Safety incidents and user/journey reports."
+    },
+    "/verificationRecords/{recordId}": {
+      "schema": { "$ref": "#/entities/VerificationRecord" },
+      "description": "Verification submissions reviewed by platform admins."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Admin role assignment records."
+    },
+    "/appSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/AppSettings" },
+      "description": "Global regulatory compliance and fuel pricing policy."
+    }
+  }
+}

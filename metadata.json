@@ -1,0 +1,10 @@
+{
+  "name": "SaathiRide",
+  "description": "Peer-to-peer fuel-cost sharing and route-matched mobility platform for Indian metropolitan commutes.",
+  "requestFramePermissions": [
+    "geolocation"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
