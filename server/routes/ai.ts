@@ -31,7 +31,7 @@ aiRouter.post('/assistant', async (req, res) => {
     return;
   }
 
-  const question = sanitizeString(req.body?.question, 800);
+  const question = sanitizeString(req.body?.question ?? req.body?.message, 800);
   const city = sanitizeString(req.body?.city, 30);
   const contextSummary = sanitizeString(req.body?.contextSummary, 600);
 
@@ -80,7 +80,7 @@ aiRouter.post('/assistant', async (req, res) => {
       return;
     }
 
-    res.json({ answer });
+    res.json({ answer, reply: answer });
   } catch (err) {
     const message =
       err instanceof Error ? err.message : 'Unable to process AI assistant request.';

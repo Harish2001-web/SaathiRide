@@ -49,12 +49,13 @@ export function TravelAssistantDrawer({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          message: trimmed,
+          question: trimmed,
           city,
         }),
       });
-      const data = (await resp.json()) as { reply?: string; error?: string };
-      if (!resp.ok || !data.reply) {
+      const data = (await resp.json()) as { answer?: string; reply?: string; error?: string };
+      const replyText = data.answer || data.reply;
+      if (!resp.ok || !replyText) {
         setMessages((prev) => [
           ...prev,
           {
@@ -65,7 +66,7 @@ export function TravelAssistantDrawer({
           },
         ]);
       } else {
-        setMessages((prev) => [...prev, { role: 'assistant', text: data.reply! }]);
+        setMessages((prev) => [...prev, { role: 'assistant', text: replyText }]);
       }
     } catch {
       setMessages((prev) => [
